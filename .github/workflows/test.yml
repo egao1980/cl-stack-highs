@@ -1,0 +1,102 @@
+name: Test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: cl-stack-highs-test-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  SBCL_VERSION: 2.6.7
+  ROSWELL_VERSION: "26.02.116"
+  HIGHS_VERSION: "1.16.1"
+  GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+jobs:
+  # macOS: self-hosted first, hosted when the Mac is away or for a fork's pull
+  # request (cl-repository#253, #255). Rules: cl-repository
+  # .github/actions/macos-runner.
+  route:
+    runs-on: ubuntu-latest
+    outputs:
+      map: ${{ steps.mac.outputs.map }}
+    steps:
+      - id: mac
+        uses: egao1980/cl-repository/.github/actions/macos-runner@main
+        with:
+          mode: ${{ vars.SELF_HOSTED_MACOS }}
+
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            platform_os: linux
+            platform_arch: amd64
+          - os: ubuntu-24.04-arm
+            platform_os: linux
+            platform_arch: arm64
+          - os: macos-latest
+            platform_os: darwin
+            platform_arch: arm64
+          - os: windows-latest
+            platform_os: windows
+            platform_arch: amd64
+
+    needs: route
+    runs-on: ${{ fromJSON(needs.route.outputs.map)[matrix.os] || matrix.os }}
+    permissions:
+      contents: read
+      packages: read
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install build deps (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake curl patchelf
+
+      - name: Install build deps (macOS)
+        if: runner.os == 'macOS'
+        run: brew install cmake || true
+
+      # The HiGHS build takes minutes: keep the staged library per platform and version.
+      - uses: actions/cache@v5
+        id: native
+        with:
+          path: lib
+          key: highs-${{ env.HIGHS_VERSION }}-${{ matrix.platform_os }}-${{ matrix.platform_arch }}-${{ hashFiles('scripts/build-highs.sh', 'scripts/build-highs.ps1') }}
+
+      - name: Build HiGHS shared library (Unix)
+        if: runner.os != 'Windows' && steps.native.outputs.cache-hit != 'true'
+        run: |
+          chmod +x scripts/build-highs.sh
+          ./scripts/build-highs.sh
+
+      - name: Build HiGHS shared library (Windows)
+        if: runner.os == 'Windows' && steps.native.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          ./scripts/build-highs.ps1
+
+      - uses: egao1980/cl-repository/.github/actions/setup-lisp@main
+        with:
+          sbcl-version: ${{ env.SBCL_VERSION }}
+          roswell-version: ${{ env.ROSWELL_VERSION }}
+
+      - uses: egao1980/cl-repository/.github/actions/ci@main
+        with:
+          phase: install
+          system: cl-stack-highs
+
+      - uses: egao1980/cl-repository/.github/actions/ci@main
+        with:
+          phase: test
+          system: cl-stack-highs

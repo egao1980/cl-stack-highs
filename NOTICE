@@ -1,0 +1,16 @@
+cl-stack-highs bundles shared libraries of the HiGHS optimization solver, built
+from the upstream source of ERGO-Code/HiGHS (https://github.com/ERGO-Code/HiGHS)
+at the release tag v1.16.1. HiGHS is distributed under the MIT license
+(https://github.com/ERGO-Code/HiGHS/blob/v1.16.1/LICENSE.txt).
+
+HiGHS copyright: Copyright (c) 2026 HiGHS
+
+Third-party code inside HiGHS is listed in the upstream THIRD_PARTY_NOTICES.md
+(https://github.com/ERGO-Code/HiGHS/blob/v1.16.1/THIRD_PARTY_NOTICES.md).
+The library here is built with HIPO off (the upstream default) and without
+zlib, so the code that file ties to HIPO (amd, metis, QDLDL, rcm, OpenBLAS) is
+not compiled in. Of the rest:
+
+- cuPDLP-C (highs/pdlp/cupdlp), MIT. Copyright (c) 2023 COPT-Public.
+- pdqsort (extern/pdqsort), zlib licence. Originally developed by Orson Peters.
+- zstr (extern/zstr), MIT. Originally developed by Matei David.
